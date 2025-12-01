@@ -1,0 +1,1585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>安心角落 - 独居生活助手</title>
+    
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- GSAP for smooth animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    
+    <!-- Google Fonts: Noto Sans SC for nice Chinese typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <!-- iOS Web Clip/PWA Meta Tags - 实现App页面效果的关键 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="apple-touch-icon" href="https://placehold.co/180x180/6366f1/ffffff?text=AC"> 
+
+    <style>
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background-color: #fdf6f8; /* Soft Pink Background */
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        /* Custom Animations */
+        @keyframes check-pop {
+            0% { transform: scale(0); opacity: 0; }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .check-anim {
+            animation: check-pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .sos-pulse {
+            animation: pulse-red 2s infinite;
+        }
+
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+            70% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        /* Hide scrollbar for clean UI */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        
+        /* Custom heart/mimi/rongrong animations */
+        .hooray-icon {
+            transform: scale(0) rotate(30deg);
+            opacity: 0;
+        }
+        .hamster-roll {
+            transition: transform 0.5s ease-out;
+            transform-origin: center;
+        }
+        .mic-breathe {
+            animation: breathe 2s infinite alternate;
+        }
+        @keyframes breathe {
+            from { transform: scale(1); opacity: 0.7; }
+            to { transform: scale(1.1); opacity: 1; }
+        }
+
+        /* Fake Calculator Styling */
+        .fake-calculator {
+            background-color: #333;
+            color: white;
+            padding: 10px;
+        }
+        .calculator-screen {
+            background-color: #222;
+            height: 80px;
+            text-align: right;
+            padding: 10px;
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        .calculator-button {
+            background-color: #555;
+            color: white;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .calculator-operator {
+            background-color: #f79233;
+        }
+        .calculator-equal {
+            background-color: #4a90e2;
+        }
+
+        /* Corner Creature Animation (Turtle) */
+        .turtle-walk {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 50px;
+            height: 50px;
+            animation: walk 20s linear infinite;
+        }
+        @keyframes walk {
+            0% { left: 0%; transform: translateX(0); }
+            100% { left: 100%; transform: translateX(-100%); }
+        }
+        
+        /* Squish Animation */
+        .squish {
+            transition: transform 0.1s ease-out;
+            transform: scaleY(0.5);
+        }
+        .pop-up {
+            animation: pop 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes pop {
+            0% { transform: scaleY(0.5); }
+            100% { transform: scaleY(1); }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <!-- Daily BGM Audio Player (Will play automatically based on time) -->
+    <audio id="bgm-player" loop></audio>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        
+        // --- Configuration ---
+        const BOYFRIEND_NAME = "茸茸";
+        const USER_NAME = "米米";
+        
+        const EMERGENCY_CONTACTS = [
+            { name: "茸茸主号", phone: "18212766890" },
+            { name: "茸茸海外", phone: "601116453970" },
+        ];
+        
+        // 强制使用模拟天气模式 (跳过 API Key 检查)
+        const WEATHER_API_KEY = ""; 
+        const STORAGE_KEY_JOURNAL = 'mimi_journal';
+        const STORAGE_KEY_HYDRATION = 'mimi_hydration';
+        const STORAGE_KEY_SIT_LOG = 'mimi_sit_log';
+
+        // --- Sound Effect Helper ---
+        function playSound(type = 'chime') {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) return;
+                
+                const ctx = new AudioContext();
+                const oscillator = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(ctx.destination);
+                
+                if (type === 'chime') {
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(523.25, ctx.currentTime); 
+                    oscillator.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.1); 
+                    gainNode.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+                    oscillator.start();
+                    oscillator.stop(ctx.currentTime + 0.5);
+                } else if (type === 'hooray') {
+                    oscillator.type = 'triangle';
+                    oscillator.frequency.setValueAtTime(600, ctx.currentTime); 
+                    oscillator.frequency.linearRampToValueAtTime(1200, ctx.currentTime + 0.1); 
+                    gainNode.gain.setValueAtTime(0.15, ctx.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+                    oscillator.start();
+                    oscillator.stop(ctx.currentTime + 0.4);
+                } else if (type === 'squish') {
+                    oscillator.type = 'sawtooth';
+                    oscillator.frequency.setValueAtTime(120, ctx.currentTime);
+                    gainNode.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+                    oscillator.start();
+                    oscillator.stop(ctx.currentTime + 0.1);
+                }
+            } catch (e) {
+                console.error("Audio play failed", e);
+            }
+        }
+        
+        // Define specific sound helpers
+        function playGentleChime() { playSound('chime'); }
+        function playHooraySound() { playSound('hooray'); }
+        function playSquishSound() { playSound('squish'); }
+
+
+        // --- Icon Definitions (using function for stability) ---
+        function IconWrapper({ children, size = 24, className = "" }) {
+            return (
+                <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                    {children}
+                </svg>
+            );
+        }
+
+        function Sun(props) {
+            return (
+                <IconWrapper {...props}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></IconWrapper>
+            );
+        }
+        
+        function CloudRain(props) {
+            return (
+                <IconWrapper {...props}><path d="M4 14.84V14a5 5 0 0 1 9-3h1a4 4 0 0 1 4 4v0c0 .99-.34 1.83-.87 2.49"/><path d="M16 19v3M8 19v3M12 19v3"/></IconWrapper>
+            );
+        }
+        
+        function ShoppingCart(props) {
+            return (
+                <IconWrapper {...props}><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.67 12.14a2 2 0 0 0 2 1.81h10a2 2 0 0 0 2-1.81L23 6H6"/></IconWrapper>
+            );
+        }
+        
+        function Trash2(props) {
+            return (
+                <IconWrapper {...props}><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></IconWrapper>
+            );
+        }
+        
+        function Mic(props) {
+            return (
+                <IconWrapper {...props}><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M12 22h3M12 22h-3"/></IconWrapper>
+            );
+        }
+        
+        function Plus(props) {
+            return (
+                <IconWrapper {...props}><path d="M12 5v14M5 12h14"/></IconWrapper>
+            );
+        }
+        
+        function CheckCircle(props) {
+            return (
+                <IconWrapper {...props}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M9 11l3 3L22 4"/></IconWrapper>
+            );
+        }
+        
+        function Heart(props) {
+            return (
+                <IconWrapper {...props} fill="currentColor"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></IconWrapper>
+            );
+        }
+        
+        function ShieldAlert(props) {
+            return (
+                <IconWrapper {...props}><path d="M20 13c-1.12 1.51-2.22 2.8-3.14 3.73A1 1 0 0 1 16 18c-4 2-8 2-12 0a1 1 0 0 1-.86-1.27C4.22 15.8 5.32 14.51 7 13c1.7-1.4 3.6-2.5 5-2.5s3.3 1.1 5 2.5z"/><path d="M12 8V6"/><path d="M12 16h.01"/></IconWrapper>
+            );
+        }
+        
+        function Phone(props) {
+            return (
+                <IconWrapper {...props}><path d="M22 16.92v3.08a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-7.14-7.14 19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 3.08 2h3.08L8 4.92c.67.24 1.4.38 2.18.38s1.51-.14 2.18-.38l2.92-2.92z"/></IconWrapper>
+            );
+        }
+        
+        // --- ADDING MISSING USERS ICON DEFINITION ---
+        function Users(props) {
+            return (
+                <IconWrapper {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></IconWrapper>
+            );
+        }
+        // -------------------------------------------
+        
+        function ScrollText(props) {
+            return (
+                <IconWrapper {...props}><path d="M2 22h10M5 7h4M5 12h8M5 17h8"/><rect width="18" height="20" x="3" y="2" rx="2"/><path d="M15 2c0 1.5-1.5 3-3 3s-3-1.5-3-3"/></IconWrapper>
+            );
+        }
+
+        function Menu(props) {
+            return (
+                <IconWrapper {...props}><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></IconWrapper>
+            );
+        }
+
+        function Droplets(props) {
+            return (
+                <IconWrapper {...props}><path d="m7 13-1.44-1.44a2 2 0 0 1-.16-2.82l.86-.86a2 2 0 0 1 2.82-.16L11 8m0-1-1.44-1.44a2 2 0 0 1-.16-2.82l.86-.86a2 2 0 0 1 2.82-.16L15 4m0 1-1.44-1.44a2 2 0 0 1-.16-2.82l.86-.86a2 2 0 0 1 2.82-.16L19 2"/></IconWrapper>
+            );
+        }
+
+        function Zap(props) {
+            return (
+                <IconWrapper {...props}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></IconWrapper>
+            );
+        }
+        
+        function BookOpen(props) {
+            return (
+                <IconWrapper {...props}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h6z"/></IconWrapper>
+            );
+        }
+
+        function Water(props) {
+            return (
+                <IconWrapper {...props}><path d="M12 21.35c-2.32 0-4.57-1.42-6.17-3.95A11 11 0 0 1 12 3a11 11 0 0 1 6.17 14.4C16.57 19.93 14.32 21.35 12 21.35z"/></IconWrapper>
+            );
+        }
+
+        function Watch(props) {
+            return (
+                <IconWrapper {...props}><circle cx="12" cy="12" r="7"/><path d="M12 7v5l2 2"/></IconWrapper>
+            );
+        }
+
+        // --- Custom Character Icons (Global Scope) ---
+        function MimiIcon(props) {
+            return (
+                <svg viewBox="0 0 100 100" fill="none" {...props}>
+                    <circle cx="50" cy="50" r="45" fill="#fbcfe8"/>
+                    <circle cx="50" cy="40" r="30" fill="#fff"/>
+                    <circle cx="35" cy="45" r="5" fill="#e97e7e"/>
+                    <circle cx="65" cy="45" r="5" fill="#e97e7e"/>
+                    <path d="M40 65 Q50 75 60 65" stroke="#e97e7e" strokeWidth="3" strokeLinecap="round" fill="none"/>
+                </svg>
+            );
+        }
+        function RongIcon(props) {
+            return (
+                <svg viewBox="0 0 100 100" fill="none" {...props}>
+                    <circle cx="50" cy="50" r="45" fill="#a5b4fc"/>
+                    <circle cx="50" cy="40" r="30" fill="#fff"/>
+                    <circle cx="35" cy="45" r="5" fill="#6366f1"/>
+                    <circle cx="65" cy="45" r="5" fill="#6366f1"/>
+                    <path d="M35 60 L50 70 L65 60" stroke="#6366f1" strokeWidth="3" strokeLinecap="round" fill="none"/>
+                </svg>
+            );
+        }
+        // --- End Icon Definitions ---
+
+        // --- Mock Weather Data & Clothing Logic (Keep stable) ---
+        
+        function getWeatherAdvice(temp, rainChance = 0, wind = false, type = 'Clear') {
+            const tempAdvice = (t) => {
+                if (t > 30) return '像烤箱一样热！穿最少的。';
+                if (t >= 25) return '阳光很热情，短袖裙子，美美哒。';
+                if (t >= 15) return '外套+卫衣，可以假装忧郁文艺青年。';
+                if (t >= 5) return '别忘了毛衣和围巾，温暖地抱抱自己。';
+                return '穿上熊宝宝外套和秋裤，茸茸会担心的！';
+            };
+
+            const typeMessage = {
+                'Rain': '今天下雨哦，是适合穿着雨衣小蘑菇跳舞的日子。带上伞和好心情！',
+                'Clouds': '多云的天气，心情别多云哦！注意风大，别把裙子吹跑啦。',
+                'Clear': '阳光像米米大人的笑容一样灿烂！',
+            }[type] || '天气多变，米米要保持元气满满呀！';
+
+            if (rainChance > 0.5) {
+                return `${typeMessage} 今天降水概率${Math.round(rainChance * 100)}%，地面湿滑，请慢行。`;
+            }
+            if (wind) {
+                return `风有点大，吹得米米的发型都乱啦！记得裹紧外套。`;
+            }
+            
+            return `${typeMessage} ${tempAdvice(temp)}`;
+        }
+
+        const WUHAN_MOCK_TEMP = 26;
+        const WUHAN_MOCK_RAIN = 0.1;
+
+        const WUHAN_MOCK_FALLBACK = { 
+            type: 'Clear', 
+            icon: Sun, 
+            temp: WUHAN_MOCK_TEMP, 
+            city: '武汉',
+            desc: '武汉晴朗 (模拟)', 
+            advice: getWeatherAdvice(WUHAN_MOCK_TEMP, WUHAN_MOCK_RAIN, false, 'Clear'),
+            rainChance: WUHAN_MOCK_RAIN 
+        };
+
+        const WEATHER_TYPES = [
+            { type: 'Clear', icon: Sun, temp: 28, desc: '晴朗炎热', advice: getWeatherAdvice(28, 0, false, 'Clear'), rainChance: 0 },
+            { type: 'Rain', icon: CloudRain, temp: 18, desc: '小雨', advice: getWeatherAdvice(18, 0.6, false, 'Rain'), rainChance: 0.6 },
+            { type: 'Clouds', icon: Users, temp: 15, desc: '多云转风', advice: getWeatherAdvice(15, 0, true, 'Clouds'), rainChance: 0 },
+            { type: 'Cold', icon: Zap, temp: 8, desc: '寒冷', advice: getWeatherAdvice(8, 0, false, 'Cold'), rainChance: 0 }
+        ];
+        
+        // --- Local Storage Helpers ---
+        function getTodayKey() {
+            return new Date().toISOString().split('T')[0];
+        }
+
+        function loadJournal() {
+            const data = localStorage.getItem(STORAGE_KEY_JOURNAL);
+            return data ? JSON.parse(data) : [];
+        }
+
+        function saveJournal(journal) {
+            localStorage.setItem(STORAGE_KEY_JOURNAL, JSON.stringify(journal));
+        }
+
+        function loadHydration() {
+            const data = localStorage.getItem(STORAGE_KEY_HYDRATION);
+            if (data) {
+                const parsed = JSON.parse(data);
+                if (parsed.date === getTodayKey()) {
+                    return parsed.count;
+                }
+            }
+            return 0;
+        }
+
+        function saveHydration(count) {
+            localStorage.setItem(STORAGE_KEY_HYDRATION, JSON.stringify({ date: getTodayKey(), count }));
+        }
+        
+        function loadSitLog() {
+            const data = localStorage.getItem(STORAGE_KEY_SIT_LOG);
+            return data ? JSON.parse(data) : [];
+        }
+        
+        function saveSitLog(log) {
+            localStorage.setItem(STORAGE_KEY_SIT_LOG, JSON.stringify(log));
+        }
+
+        // --- Custom Icon Components for Modules ---
+
+        function JarIcon({ filled }) {
+            return (
+                <svg viewBox="0 0 24 24" fill="none" className={`w-8 h-8 transition-transform ${filled ? 'text-purple-500 fill-purple-300' : 'text-stone-300 fill-none'}`} stroke="currentColor" strokeWidth="1.5">
+                    <path d="M5 22h14a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1z" />
+                    <path d="M10 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" />
+                    <rect x="5" y="7" width="14" height="1" fill="currentColor" stroke="none" />
+                    {filled && <rect x="6" y="10" width="12" height="10" rx="1" fill="currentColor" stroke="none" opacity="0.7" />}
+                </svg>
+            );
+        }
+
+        function PlantIcon({ level }) {
+            let height = 15 + level * 5; // Plant height from 15 to 40
+            height = Math.min(height, 40);
+            
+            return (
+                <svg viewBox="0 0 50 50" className="w-16 h-16" fill="currentColor">
+                    {/* Pot */}
+                    <path d="M15 48h20L32 35H18z" fill="#D2B48C"/>
+                    {/* Stem */}
+                    <rect x="23" y={48 - height} width="4" height={height} rx="2" fill="#5F9F48"/>
+                    {/* Leaves (Simple) */}
+                    {level >= 2 && <circle cx="21" cy={48 - height - 3} r="6" fill="#7CFC00"/>}
+                    {level >= 3 && <circle cx="29" cy={48 - height - 5} r="6" fill="#7CFC00"/>}
+                    {level >= 4 && <circle cx="25" cy={48 - height - 10} r="8" fill="#7CFC00"/>}
+                </svg>
+            );
+        }
+
+        function TurtleIcon(props) {
+            return (
+                <svg viewBox="0 0 24 24" {...props} fill="currentColor" className="text-gray-600">
+                    <path d="M12 2a10 10 0 0 0-8.7 15.1l.6 1.7 1.8.8L12 21l6.3-1.4 1.8-.8.6-1.7A10 10 0 0 0 12 2zm-4.7 9.3a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm9.4 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2zM12 17.5a4 4 0 0 1-4-4c0-2 4-4 4-4s4 2 4 4a4 4 0 0 1-4 4z"/>
+                    <text x="50%" y="80%" textAnchor="middle" fontSize="4" fill="#fff" fontWeight="bold">T</text>
+                </svg>
+            );
+        }
+
+        function WaterDrop(props) {
+            return (
+                <svg viewBox="0 0 24 24" {...props} className="w-6 h-6 text-blue-400" fill="currentColor">
+                    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
+                </svg>
+            );
+        }
+        
+        function PouchIcon(props) {
+            return (
+                <IconWrapper {...props}>
+                    <path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/>
+                    <path d="M14 2c-.5 1-2 1-2 1s-1.5 0-2-1"/>
+                    <rect x="2" y="7" width="20" height="4"/>
+                </IconWrapper>
+            );
+        }
+
+        // --- Components ---
+
+        // 1. Weather Widget (Keep stable)
+        function WeatherCard() {
+            const [weather, setWeather] = useState(WUHAN_MOCK_FALLBACK); 
+            const [location, setLocation] = useState({ city: '武汉' });
+            const [error, setError] = useState('未设置实时天气 API Key，已启用武汉模拟天气模式。');
+            const locationCoords = useRef({ lat: null, lon: null });
+            
+            useEffect(() => {
+                if ("geolocation" in navigator) {
+                    navigator.geolocation.getCurrentPosition(
+                        (position) => {
+                            locationCoords.current = { lat: position.coords.latitude, lon: position.coords.longitude };
+                            setError('定位成功，已启用武汉模拟天气模式。');
+                        },
+                        (error) => {
+                            setError('无法获取实时定位（权限限制），已显示武汉模拟天气。'); 
+                        },
+                        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 } 
+                    );
+                } else {
+                    setError('浏览器不支持定位，已显示武汉模拟天气。');
+                }
+            }, []);
+
+            function toggleWeather() {
+                const currentIndex = WEATHER_TYPES.findIndex(w => w.type === weather.type);
+                const nextIndex = (currentIndex + 1) % WEATHER_TYPES.length;
+                setWeather(WEATHER_TYPES[nextIndex]);
+                setLocation({ city: '武汉 (切换)' });
+                setError('未设置实时天气 API Key，已启用武汉模拟天气模式。 (点击切换)'); 
+            }
+            
+            const locationLink = (locationCoords.current.lat && locationCoords.current.lon) 
+                ? `https://maps.google.com/?q=${locationCoords.current.lat},${locationCoords.current.lon}`
+                : "无法获取实时位置，请注意安全。";
+
+            function WeatherSprite({ type }) {
+                const sprite = {
+                    'Clear': { icon: Sun, color: 'text-yellow-500', text: '向日葵' },
+                    'Rain': { icon: Droplets, color: 'text-blue-500', text: '小蘑菇' },
+                    'Clouds': { icon: Users, color: 'text-gray-500', text: '小羊云' },
+                    'Cold': { icon: Zap, color: 'text-purple-500', text: '小冰晶' },
+                }[type] || { icon: Sun, color: 'text-yellow-500', text: '向日葵' };
+                const SpriteIcon = sprite.icon;
+
+                return (
+                    <div className={`p-3 rounded-full shadow-md bg-white border border-stone-100 transition-transform hover:scale-110 active:scale-95`}>
+                        <SpriteIcon size={36} className={`${sprite.color}`} />
+                    </div>
+                );
+            }
+
+            return (
+                <div 
+                    onClick={toggleWeather} 
+                    className="bg-gradient-to-br from-pink-50 to-purple-50 p-6 rounded-3xl shadow-xl mb-6 relative overflow-hidden cursor-pointer transition-all active:scale-95 border-b-4 border-purple-100"
+                >
+                    {error && (
+                        <div className="absolute top-0 left-0 right-0 bg-red-400 text-white text-xs font-medium px-4 py-1 z-20 rounded-t-3xl text-center">
+                            {error}
+                        </div>
+                    )}
+                    <div className={`flex justify-between items-start z-10 relative ${error ? 'mt-4' : ''}`}>
+                        <div>
+                            <p className="text-sm font-bold text-purple-600 mb-1 flex items-center gap-1">
+                                <Menu size={16}/> 元气天气
+                            </p>
+                            <h2 className="text-4xl font-extrabold text-slate-800">{weather.temp}°C</h2>
+                            <p className="text-slate-500 font-medium mt-1">{weather.desc} · {location.city}</p>
+                        </div>
+                        <WeatherSprite type={weather.type} />
+                    </div>
+                    <div className="mt-4 pt-4 border-t border-purple-100">
+                        <p className="text-sm text-slate-600 leading-relaxed italic font-medium">
+                            “{weather.advice}”
+                        </p>
+                    </div>
+                    <div id="location-link-holder" data-link={locationLink} className="hidden"></div>
+                </div>
+            );
+        }
+
+        // 2. Smart Grocery List (with Hamster)
+        function HamsterProgress({ progress }) {
+            const rollDegrees = progress * 3.6; 
+
+            return (
+                <div className="relative w-16 h-16 mr-3">
+                    <svg viewBox="0 0 100 100" className="w-full h-full">
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="#fecaca" strokeWidth="10" />
+                        <circle 
+                            cx="50" 
+                            cy="50" 
+                            r="45" 
+                            fill="none" 
+                            stroke="#f97316" 
+                            strokeWidth="10" 
+                            strokeDasharray={`${progress * 2.827} 282.7`} 
+                            strokeLinecap="round" 
+                            transform="rotate(-90 50 50)"
+                            style={{ transition: 'stroke-dasharray 0.5s ease-out' }}
+                        />
+                    </svg>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                        <svg className="w-10 h-10 text-yellow-600 hamster-roll" style={{transform: `rotate(${rollDegrees}deg)`}} viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2a10 10 0 0 0-8.7 15.1l.6 1.7 1.8.8L12 21l6.3-1.4 1.8-.8.6-1.7A10 10 0 0 0 12 2zm-4.7 9.3a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm9.4 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2zM12 17.5a4 4 0 0 1-4-4c0-2 4-4 4-4s4 2 4 4a4 4 0 0 1-4 4z"/>
+                            <path fill="#fff" d="M12 11.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>
+                        </svg>
+                    </div>
+                </div>
+            );
+        }
+
+        function GroceryList() {
+            const [items, setItems] = useState([]);
+            const [inputValue, setInputValue] = useState("");
+            const [recipeLink, setRecipeLink] = useState(null);
+            
+            function categorize(name) {
+                if (['土豆', '西红柿', '苹果', '菜', '果', '葱', '蒜', '橙', '生菜'].some(k => name.includes(k))) return '蔬菜水果';
+                if (['面包', '鸡蛋', '火腿', '面条', '米', '三明治'].some(k => name.includes(k))) return '主食/蛋白质';
+                if (['纸', '洗', '牙', '皂', '巾', '清洁剂', '洗发水'].some(k => name.includes(k))) return '生活用品';
+                if (['薯片', '可乐', '糖', '零食'].some(k => name.includes(k))) return '快乐源泉';
+                return '其他';
+            }
+
+            function generateRecipe(currentItems) {
+                const names = currentItems.map(i => i.name);
+                if (names.includes('西红柿') && names.includes('鸡蛋') && names.includes('面条')) {
+                    return 'https://www.xiachufang.com/recipe/266297/';
+                }
+                if (names.includes('面包') && names.includes('鸡蛋') && names.includes('火腿')) {
+                    return 'https://www.xiachufang.com/recipe/104118318/';
+                }
+                return null;
+            }
+
+            function addItem() {
+                if (!inputValue.trim()) return;
+                
+                const newItemsRaw = inputValue.split(/[,，\s]+/); 
+                
+                const newItems = newItemsRaw.filter(i => i).map(name => ({
+                    id: Date.now() + Math.random(),
+                    name: name,
+                    category: categorize(name),
+                    checked: false
+                }));
+
+                const updatedItems = [...items, ...newItems];
+                setItems(updatedItems);
+                setInputValue("");
+                setRecipeLink(generateRecipe(updatedItems));
+            }
+
+            function toggleItem(id) {
+                const updatedItems = items.map(i => i.id === id ? { ...i, checked: !i.checked } : i);
+                setItems(updatedItems);
+                if (!items.find(i => i.id === id).checked) playGentleChime();
+            }
+
+            const grouped = items.reduce((acc, item) => {
+                (acc[item.category] = acc[item.category] || []).push(item);
+                return acc;
+            }, {});
+            
+            const totalItems = items.length;
+            const completedItems = items.filter(i => i.checked).length;
+            const progress = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+            
+            useEffect(() => {
+                gsap.from(".item-drop-in", { 
+                    y: -10, 
+                    opacity: 0, 
+                    stagger: 0.05, 
+                    duration: 0.3,
+                    ease: "back.out(1.7)"
+                });
+            }, [items.length]);
+
+            return (
+                <div className="bg-white p-5 rounded-3xl shadow-xl mb-6 border border-stone-100 border-b-4 border-orange-200">
+                    <div className="flex justify-between items-start mb-4">
+                        <h3 className="text-xl font-bold text-stone-800 flex items-center gap-2">
+                            <ShoppingCart size={24} className="text-orange-400" />
+                            智能清单
+                        </h3>
+                        <HamsterProgress progress={progress} />
+                    </div>
+
+                    <div className="flex gap-2 mb-4">
+                        <div className="relative flex-1">
+                            <input 
+                                type="text"
+                                value={inputValue}
+                                onChange={(e) => setInputValue(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && addItem()}
+                                placeholder="明天早餐想吃三明治..."
+                                className="w-full bg-stone-50 border-none rounded-xl py-3 pl-4 pr-10 text-stone-700 focus:ring-2 focus:ring-orange-300 outline-none"
+                            />
+                            <Mic size={18} className="absolute right-3 top-3.5 text-orange-400 mic-breathe" />
+                        </div>
+                        <button onClick={addItem} className="bg-orange-400 text-white rounded-xl px-4 flex items-center justify-center active:scale-95 transition-transform shadow-md hover:bg-orange-500">
+                            <Plus size={20} />
+                        </button>
+                    </div>
+
+                    {items.length === 0 ? (
+                        <div className="text-center py-6 text-stone-300 text-sm">
+                            米米大人，请吩咐~
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            {Object.entries(grouped).map(([category, catItems]) => (
+                                <div key={category}>
+                                    <h4 className="text-sm font-bold text-stone-400 mb-2 ml-1">{category} ({catItems.length})</h4>
+                                    <div className="space-y-2">
+                                        {catItems.map(item => (
+                                            <div 
+                                                key={item.id} 
+                                                onClick={() => toggleItem(item.id)}
+                                                className={`flex items-center p-3 rounded-xl transition-all cursor-pointer item-drop-in ${item.checked ? 'bg-orange-50/50 text-stone-400 line-through' : 'bg-orange-100/70 text-stone-800 hover:bg-orange-200'}`}
+                                            >
+                                                <div className={`w-5 h-5 rounded-full border-2 mr-3 flex items-center justify-center transition-colors ${item.checked ? 'border-orange-300 bg-orange-200' : 'border-orange-400 bg-white'}`}>
+                                                    {item.checked && <CheckCircle size={16} className="text-orange-500 check-anim" />}
+                                                </div>
+                                                <span>{item.name}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    
+                    {recipeLink && (
+                        <div className="mt-6 p-4 bg-pink-100 rounded-xl border border-pink-200">
+                            <p className="text-sm font-bold text-pink-700 mb-2">💡 智能建议 - 懒人食谱</p>
+                            <a href={recipeLink} target="_blank" className="text-sm text-pink-600 underline hover:text-pink-800 transition-colors">
+                                快来看看番茄鸡蛋面的做法吧~
+                            </a>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+        
+        // Hooray Animation Component (Keep stable)
+        function RongMimiHooray({ onFinish }) {
+            const heartRef = useRef(null);
+            const mimiRef = useRef(null);
+            const rongRef = useRef(null);
+            
+            useEffect(() => {
+                playHooraySound();
+                gsap.timeline({ onComplete: onFinish })
+                    .from([heartRef.current, mimiRef.current, rongRef.current], { 
+                        opacity: 0, 
+                        scale: 0.5, 
+                        y: 50, 
+                        duration: 0.5, 
+                        stagger: 0.1,
+                        ease: "back.out(2)" 
+                    })
+                    .to([heartRef.current, mimiRef.current, rongRef.current], { 
+                        opacity: 1, 
+                        y: -20, 
+                        repeat: 1, 
+                        yoyo: true, 
+                        duration: 0.3, 
+                        ease: "power1.inOut" 
+                    })
+                    .to("#hooray-overlay", {
+                        opacity: 0,
+                        duration: 0.5,
+                        delay: 1
+                    });
+            }, [onFinish]);
+
+
+            return (
+                <div id="hooray-overlay" className="fixed inset-0 z-50 bg-pink-100/80 backdrop-blur-sm flex items-center justify-center opacity-100 transition-opacity duration-500">
+                    <div className="flex space-x-8">
+                        <div ref={mimiRef} className="w-20 h-20 hooray-icon">
+                            <MimiIcon />
+                            <p className="text-center text-pink-600 font-bold mt-2">米米</p>
+                        </div>
+                        <div ref={heartRef} className="w-16 h-16 hooray-icon">
+                            <Heart size={64} className="text-red-500 fill-red-500" />
+                        </div>
+                        <div ref={rongRef} className="w-20 h-20 hooray-icon">
+                            <RongIcon />
+                            <p className="text-center text-indigo-600 font-bold mt-2">茸茸</p>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // 3. Nightly Inspection (Keep stable)
+        function Inspection() {
+            const TASKS = [
+                { id: 1, text: "门窗都反锁了吗？", sub: "特别是阳台的门哦" },
+                { id: 2, text: "小饭盒要带吗？装进包里了吗？", sub: "为明天准备好午餐~" },
+                { id: 3, text: "不用的插头拔掉了吗？", sub: "安全第一" },
+                { id: 4, text: "明天出门的钥匙在玄关吗？", sub: "省得早上慌张" },
+                { id: 5, text: "今天有没有想茸茸呀？", sub: "说实话！" },
+                { id: 6, text: "今天要和容丽君抽烟吗？带烟了吗？", sub: "少抽一点啦" },
+                { id: 7, text: "今天睡好了吗？", sub: "米米要充足的睡眠！" },
+                { id: 8, text: "今天是不是最棒的米米？", sub: "当然是！" },
+            ];
+            
+            const [checked, setChecked] = useState({});
+            const [showHooray, setShowHooray] = useState(false);
+            const scrollRef = useRef(null);
+
+            function toggle(id) {
+                const isNowChecked = !checked[id];
+                setChecked(prev => {
+                    const newState = { ...prev, [id]: isNowChecked };
+                    
+                    if (TASKS.every(t => newState[t.id])) {
+                        setShowHooray(true);
+                    }
+                    return newState;
+                });
+                
+                if (isNowChecked) {
+                    playGentleChime();
+                }
+
+                const currentIndex = TASKS.findIndex(t => t.id === id);
+                const nextUnchecked = TASKS.slice(currentIndex + 1).findIndex(t => !checked[t.id]);
+                
+                if (scrollRef.current && nextUnchecked !== -1) {
+                    const nextIndex = currentIndex + 1 + nextUnchecked;
+                    const nextElement = scrollRef.current.children[nextIndex];
+                    if (nextElement) {
+                         nextElement.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    }
+                }
+            }
+
+            const allDone = TASKS.every(t => checked[t.id]);
+
+            return (
+                <div className="bg-white p-5 rounded-3xl shadow-xl mb-6 border border-stone-100 border-b-4 border-fuchsia-200">
+                    {showHooray && <RongMimiHooray onFinish={() => setShowHooray(false)} />}
+
+                    <div className="flex justify-between items-center mb-4">
+                        <h3 className="text-xl font-bold text-stone-800 flex items-center gap-2">
+                            <ScrollText size={24} className="text-fuchsia-500" />
+                            睡前巡检 (米米日课)
+                        </h3>
+                        <div className="text-xs font-bold text-fuchsia-400">
+                            {TASKS.filter(t => checked[t.id]).length}/{TASKS.length} 完成
+                        </div>
+                    </div>
+
+                    <div 
+                        ref={scrollRef} 
+                        className="flex space-x-4 overflow-x-scroll pb-4 no-scrollbar snap-x snap-mandatory"
+                    >
+                        {TASKS.map(task => {
+                            const isChecked = checked[task.id];
+                            return (
+                                <div 
+                                    key={task.id}
+                                    onClick={() => toggle(task.id)}
+                                    className={`snap-center w-72 flex-shrink-0 relative flex flex-col justify-between p-5 h-40 rounded-3xl border-2 transition-all duration-300 cursor-pointer shadow-md ${isChecked ? 'border-fuchsia-300 bg-fuchsia-50' : 'border-stone-200 bg-white hover:bg-stone-50'}`}
+                                >
+                                    <div className="flex justify-between items-start">
+                                        <div className="text-lg font-medium text-stone-800">
+                                            {task.text}
+                                            <p className="text-xs text-stone-400 mt-1 italic">{task.sub}</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex justify-between items-end">
+                                        <span className={`text-xs font-bold transition-colors ${isChecked ? 'text-fuchsia-600' : 'text-stone-400'}`}>
+                                            {isChecked ? '已确认' : '待确认'}
+                                        </span>
+                                        <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all ${isChecked ? 'border-fuchsia-500 bg-fuchsia-500' : 'border-stone-300'}`}>
+                                            {isChecked && <CheckCircle size={20} className="text-white check-anim" />}
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    
+                    {allDone && (
+                        <div className="mt-4 p-3 bg-fuchsia-100 text-fuchsia-700 rounded-xl text-center text-sm font-medium shadow-inner">
+                            所有米米日课已完成！米米是世上最棒的！💖
+                        </div>
+                    )}
+                </div>
+            );
+        }
+        
+        // 4. Memory Jar (Private Diary) (Keep stable)
+        function MemoryJar() {
+            const [journal, setJournal] = useState([]);
+            const [todayEntry, setTodayEntry] = useState('');
+            const [mood, setMood] = useState('Clear');
+
+            const MOOD_OPTIONS = [
+                { mood: 'Clear', icon: Sun, color: 'text-yellow-500', name: '超开心' },
+                { mood: 'Clouds', icon: Users, color: 'text-gray-500', name: '平静' },
+                { mood: 'Rain', icon: CloudRain, color: 'text-blue-500', name: '有点丧' },
+                { mood: 'Cold', icon: Zap, color: 'text-purple-500', name: '很生气' },
+            ];
+
+            function getCurrentDateString() {
+                return new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', year: 'numeric' });
+            }
+
+            useEffect(() => {
+                const loadedJournal = loadJournal();
+                setJournal(loadedJournal);
+
+                const todayData = loadedJournal.find(e => e.date === getTodayKey());
+                if (todayData) {
+                    setTodayEntry(todayData.text);
+                    setMood(todayData.mood);
+                }
+            }, []);
+
+            function saveEntry() {
+                if (!todayEntry) return;
+
+                const todayKey = getTodayKey();
+                const newEntry = { date: todayKey, text: todayEntry, mood };
+                
+                const updatedJournal = journal.filter(e => e.date !== todayKey);
+                updatedJournal.push(newEntry);
+                
+                setJournal(updatedJournal);
+                saveJournal(updatedJournal);
+                playGentleChime();
+                alert('日记已存入记忆罐头！');
+            }
+
+            const isTodayEntryFilled = journal.some(e => e.date === getTodayKey());
+
+            return (
+                <div className="bg-white p-5 rounded-3xl shadow-xl mb-6 border border-stone-100 border-b-4 border-indigo-200">
+                    <h3 className="text-xl font-bold text-stone-800 flex items-center gap-2 mb-4">
+                        <JarIcon filled={isTodayEntryFilled} />
+                        记忆罐头 (一句话日记)
+                    </h3>
+                    
+                    <div className="flex gap-2 mb-4">
+                        {MOOD_OPTIONS.map(m => {
+                            const Icon = m.icon;
+                            return (
+                                <button
+                                    key={m.mood}
+                                    onClick={() => setMood(m.mood)}
+                                    className={`p-2 rounded-full transition-all border-2 ${mood === m.mood ? 'border-indigo-400 bg-indigo-100' : 'border-stone-200 bg-stone-50'}`}
+                                    title={m.name}
+                                >
+                                    <Icon size={20} className={m.color} />
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <textarea
+                        value={todayEntry}
+                        onChange={(e) => setTodayEntry(e.target.value)}
+                        placeholder={isTodayEntryFilled ? getCurrentDateString() + ' 的日记已封存...' : '米米大人，今天最值得记录的一句话是？'}
+                        disabled={isTodayEntryFilled}
+                        rows="3"
+                        className="w-full bg-stone-50 border-none rounded-xl py-3 px-4 text-stone-700 focus:ring-2 focus:ring-indigo-300 outline-none resize-none disabled:bg-stone-100 disabled:text-stone-500"
+                    />
+                    
+                    <div className="flex justify-between items-center mt-3">
+                        <p className="text-xs text-stone-400">{getCurrentDateString()}</p>
+                        <button 
+                            onClick={saveEntry}
+                            disabled={!todayEntry || isTodayEntryFilled}
+                            className={`px-4 py-2 rounded-xl font-bold text-sm transition-all ${!todayEntry || isTodayEntryFilled ? 'bg-stone-300 text-stone-500 cursor-not-allowed' : 'bg-indigo-400 text-white hover:bg-indigo-500 active:scale-95'}`}
+                        >
+                            {isTodayEntryFilled ? '已封存' : '封存日记'}
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        // 5. Health Garden (Watering) (Moved Sit-Stand to a new dedicated component)
+        function HealthGarden() {
+            const [hydrationCount, setHydrationCount] = useState(loadHydration());
+            const maxHydration = 5;
+            const plantLevel = Math.min(Math.floor(hydrationCount / 2) + 1, 4);
+
+            function addHydration() {
+                if (hydrationCount < maxHydration) {
+                    const newCount = hydrationCount + 1;
+                    setHydrationCount(newCount);
+                    saveHydration(newCount);
+                    playSound('chime');
+                } else {
+                    alert("小植物今天喝饱啦！");
+                }
+            }
+
+            return (
+                <div className="bg-white p-5 rounded-3xl shadow-xl mb-6 border border-stone-100 border-b-4 border-green-200 relative overflow-hidden">
+                    <h3 className="text-xl font-bold text-stone-800 flex items-center gap-2 mb-4">
+                        <Water size={24} className="text-blue-500"/>
+                        喝水小花园
+                    </h3>
+                    
+                    <div className="flex justify-between items-center bg-green-50 p-4 rounded-xl">
+                        <div className="flex items-center gap-4">
+                            <h4 className="font-semibold text-green-700">小植物 (Lv.{plantLevel})</h4>
+                            <p className="text-sm text-green-500">已浇灌: {hydrationCount}/{maxHydration}</p>
+                        </div>
+                        <button 
+                            onClick={addHydration} 
+                            className="bg-green-400 text-white p-2 rounded-full active:scale-90 transition-transform hover:bg-green-500 shadow-md"
+                            title="浇灌小植物"
+                        >
+                            <WaterDrop size={20} className="text-white fill-white" />
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+        
+        // 6. Ergonomics Manager (New Component for Sit/Stand)
+        function ErgonomicsManager() {
+            const [isSitting, setIsSitting] = useState(false);
+            const [sitStartTime, setSitStartTime] = useState(null);
+            const [duration, setDuration] = useState(0); // Current sitting duration in minutes
+            const [alertLevel, setAlertLevel] = useState(0); // 0, 1, 2, 3
+            const [showBreakGuide, setShowBreakGuide] = useState(false);
+            const [showPoke, setShowPoke] = useState(false);
+
+            const timerRef = useRef(null);
+            const checkRef = useRef(null);
+            
+            const REMINDER_THRESHOLDS = [30, 45, 60]; // Minutes
+
+            // Timer logic: update duration every minute
+            useEffect(() => {
+                if (isSitting) {
+                    timerRef.current = setInterval(() => {
+                        const elapsed = (Date.now() - sitStartTime) / (1000 * 60);
+                        setDuration(elapsed);
+                        
+                        // Check for alerts
+                        if (elapsed >= REMINDER_THRESHOLDS[2] && alertLevel < 3) {
+                            setAlertLevel(3);
+                        } else if (elapsed >= REMINDER_THRESHOLDS[1] && alertLevel < 2) {
+                            setAlertLevel(2);
+                        } else if (elapsed >= REMINDER_THRESHOLDS[0] && alertLevel < 1) {
+                            setAlertLevel(1);
+                        }
+                    }, 60000); // Check every minute
+                } else {
+                    clearInterval(timerRef.current);
+                }
+                return () => clearInterval(timerRef.current);
+            }, [isSitting, sitStartTime, alertLevel]);
+
+            // Sit start handler
+            function startSitting() {
+                if (isSitting) return;
+
+                // Log previous session if duration was substantial
+                if (duration > 5) {
+                    logSittingSession(duration);
+                }
+                
+                setSitStartTime(Date.now());
+                setIsSitting(true);
+                setDuration(0);
+                setAlertLevel(0);
+                playSound('squish');
+                
+                // Show gentle squish animation 
+                gsap.fromTo("#seat-cushion", { scaleY: 1 }, { scaleY: 0.5, duration: 0.1, ease: "power2.out" });
+            }
+
+            // Sit end handler
+            function endSitting() {
+                if (!isSitting) return;
+
+                clearInterval(timerRef.current);
+                const finalDuration = (Date.now() - sitStartTime) / (1000 * 60);
+                logSittingSession(finalDuration);
+                
+                setIsSitting(false);
+                setSitStartTime(null);
+                setDuration(0);
+                setAlertLevel(0);
+                
+                // Show pop-up animation
+                gsap.fromTo("#seat-cushion", { scaleY: 0.5 }, { scaleY: 1, duration: 0.2, ease: "back.out(1.7)" });
+            }
+            
+            // Log sitting session (simulated)
+            function logSittingSession(min) {
+                 if (min < 5) return; // Ignore sessions less than 5 minutes
+                 const log = loadSitLog();
+                 log.push({ date: new Date().toISOString(), duration: Math.round(min) });
+                 saveSitLog(log);
+                 console.log(`Sitting session logged: ${Math.round(min)} minutes.`);
+            }
+
+            // Start break guide
+            function startBreak() {
+                setAlertLevel(0);
+                setShowBreakGuide(true);
+                endSitting(); // Immediately end sitting session
+            }
+            
+            // Partner linkage simulation (remote poke)
+            function pokeMimi() {
+                if (isSitting) {
+                    setShowPoke(true);
+                    if (navigator.vibrate) navigator.vibrate(200);
+                    setTimeout(() => setShowPoke(false), 2500);
+                    alert("茸茸已向米米发送'震动戳戳'！");
+                }
+            }
+
+
+            // Render Break Guide
+            if (showBreakGuide) {
+                return <BreakGuide onFinish={() => setShowBreakGuide(false)} />;
+            }
+
+
+            // Alert Modal UI
+            if (alertLevel > 0) {
+                const isSevere = alertLevel === 3;
+                const messages = {
+                    1: "该起来扭扭腰啦~ 你的腰肌在打哈欠了。",
+                    2: "警报！腰椎间盘压力已到黄色区域！快起来走两步！",
+                    3: "强烈警报！脖子酸痛小怪兽即将到达战场！",
+                };
+                const colors = { 1: 'bg-yellow-400/90', 2: 'bg-orange-500/90', 3: 'bg-red-500/90' };
+                const icons = { 1: '☁️', 2: '😭', 3: '🔔' };
+
+                return (
+                    <div className="fixed inset-0 z-40 flex items-center justify-center p-6" style={{ backgroundColor: isSevere ? 'rgba(255, 230, 230, 0.95)' : 'rgba(255, 255, 255, 0.95)' }}>
+                        <div className={`w-full max-w-sm rounded-3xl p-8 shadow-2xl text-center border-4 ${isSevere ? 'border-red-500 bg-white' : 'border-yellow-400 bg-white'}`}>
+                            <p className="text-5xl mb-4 animate-bounce">{icons[alertLevel]}</p>
+                            <h2 className={`text-2xl font-bold mb-4 ${isSevere ? 'text-red-600' : 'text-stone-700'}`}>久坐警报 Lv.{alertLevel} ({Math.round(duration)} min)</h2>
+                            <p className="text-lg text-stone-600 mb-6">{messages[alertLevel]}</p>
+                            
+                            <button onClick={startBreak} className="w-full bg-green-500 text-white py-3 rounded-xl font-bold text-lg active:scale-95 transition-transform hover:bg-green-600 shadow-md">
+                                立即休息 (90秒微型剧场)
+                            </button>
+                            <button onClick={() => setAlertLevel(0)} className="mt-3 w-full text-stone-500 text-sm underline hover:text-stone-700">
+                                再坐一会儿 (5分钟后再次提醒)
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+
+            return (
+                <div className="bg-white p-5 rounded-3xl shadow-xl mb-6 border border-stone-100 border-b-4 border-teal-200 relative overflow-hidden">
+                    {showPoke && (
+                        <div className="absolute top-2 right-2 p-2 bg-pink-500 text-white rounded-lg shadow-lg animate-pulse z-20">
+                            茸茸戳戳你! ⚡️
+                        </div>
+                    )}
+
+                    <h3 className="text-xl font-bold text-stone-800 flex items-center gap-2 mb-4">
+                        <Watch size={24} className="text-teal-500" />
+                        久坐提醒与休息引导
+                    </h3>
+                    
+                    <div className="flex justify-between items-center mb-4">
+                        <div className="w-20 h-20 rounded-full bg-teal-100 flex items-center justify-center relative">
+                            <div id="seat-cushion" className="w-10 h-10 bg-teal-400 rounded-full transform" style={{ transform: isSitting ? 'scaleY(0.5)' : 'scaleY(1)' }}></div>
+                        </div>
+                        <div className="flex-1 ml-4">
+                            <p className="text-sm text-stone-500">当前状态: <span className={`font-bold ${isSitting ? 'text-red-500' : 'text-green-500'}`}>{isSitting ? `已坐 ${Math.round(duration)} 分钟` : '正在活动'}</span></p>
+                            <p className="text-xs text-stone-400 mt-1">
+                                {isSitting ? `下次提醒: ${REMINDER_THRESHOLDS[alertLevel] || REMINDER_THRESHOLDS[0]} 分钟` : '准备开始工作吧！'}
+                            </p>
+                            <button onClick={pokeMimi} className="text-xs text-teal-400 underline mt-2 hover:text-teal-600">
+                                远程呼叫 (茸茸戳戳)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                        <button 
+                            onClick={startSitting}
+                            disabled={isSitting}
+                            className={`py-3 rounded-xl font-bold transition-all shadow-md ${isSitting ? 'bg-stone-300 text-stone-500' : 'bg-teal-400 text-white hover:bg-teal-500 active:scale-95'}`}
+                        >
+                            我开始坐下啦
+                        </button>
+                        <button 
+                            onClick={endSitting}
+                            disabled={!isSitting}
+                            className={`py-3 rounded-xl font-bold transition-all shadow-md ${!isSitting ? 'bg-stone-300 text-stone-500' : 'bg-pink-400 text-white hover:bg-pink-500 active:scale-95'}`}
+                        >
+                            我起来活动啦
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        // 7. Interactive Break Guide
+        function BreakGuide({ onFinish }) {
+            const [step, setStep] = useState(0);
+            const [timer, setTimer] = useState(90);
+            const intervalRef = useRef(null);
+
+            const breakSteps = [
+                { title: "颈部放松 (30s)", guide: "慢慢向左转头，看肩膀；慢慢向右转头，深呼吸。跟着做！", icon: '🧠' },
+                { title: "腰部放松 (30s)", guide: "站起来！双手叉腰，轻轻地画圈圈~ 顺时针5圈，逆时针5圈。", icon: '🦴' },
+                { title: "臀部激活 (30s)", guide: "揉揉你的坐垫！每个区域轻轻按压10秒，跟久坐的酸痛说拜拜~", icon: '🍑' },
+                { title: "休息完成！", guide: "活力充满！战斗力+10！", icon: '🎉' }
+            ];
+
+            useEffect(() => {
+                intervalRef.current = setInterval(() => {
+                    setTimer(prev => {
+                        if (prev <= 1) {
+                            clearInterval(intervalRef.current);
+                            if (step < breakSteps.length - 1) {
+                                setStep(prevStep => {
+                                    const nextStep = prevStep + 1;
+                                    setTimer(nextStep < 3 ? 30 : 0); // Reset timer for next 30s step
+                                    if (nextStep === breakSteps.length - 1) {
+                                        setTimeout(onFinish, 2000); // Close after finish message
+                                    }
+                                    return nextStep;
+                                });
+                            }
+                            return 0;
+                        }
+                        return prev - 1;
+                    });
+                }, 1000);
+                return () => clearInterval(intervalRef.current);
+            }, [step, onFinish]);
+
+            const currentStep = breakSteps[step];
+            const displayTime = step < 3 ? `${timer}s` : '完成';
+
+            return (
+                <div className="fixed inset-0 z-[100] bg-indigo-500/95 backdrop-blur-sm flex items-center justify-center p-6 transition-opacity duration-300">
+                    <div className="bg-white w-full max-w-sm rounded-3xl p-8 shadow-2xl text-center border-4 border-indigo-300">
+                        <p className="text-5xl mb-4 animate-pulse">{currentStep.icon}</p>
+                        <h2 className="text-3xl font-extrabold text-indigo-700 mb-2">{currentStep.title}</h2>
+                        
+                        {step < 3 && <p className="text-4xl font-mono my-4 text-indigo-500">{displayTime}</p>}
+                        
+                        <p className="text-lg text-stone-600 mb-6 font-medium">{currentStep.guide}</p>
+                        
+                        {step < breakSteps.length - 1 && (
+                            <button 
+                                onClick={() => {
+                                    if (step < 2) setTimer(1); // Force end of 30s step
+                                    else setTimer(0); // Force completion of the last step
+                                }}
+                                className="w-full bg-stone-300 text-stone-700 py-3 rounded-xl font-bold text-sm active:scale-95 transition-transform hover:bg-stone-400 shadow-md"
+                            >
+                                跳过本节
+                            </button>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+        
+        // 8. Fake Calculator Interface (for SOS mode) (Keep stable)
+        function FakeCalculator() {
+            return (
+                <div className="fixed inset-0 z-[100] bg-white flex items-center justify-center p-0">
+                    <div className="fake-calculator w-full h-full max-w-sm">
+                        <div className="calculator-screen rounded-t-lg">
+                            <div className="text-4xl">0</div>
+                        </div>
+                        <div className="grid grid-cols-4 gap-2">
+                            {['AC', '+/-', '%', '/'].map(btn => (
+                                <div key={btn} className={`calculator-button ${['/', '*', '-', '+'].includes(btn) ? 'calculator-operator' : 'text-gray-900 bg-gray-300'}`}>
+                                    {btn}
+                                </div>
+                            ))}
+                            {[7, 8, 9, '*'].map(btn => (
+                                <div key={btn} className={`calculator-button ${btn === '*' ? 'calculator-operator' : ''}`}>
+                                    {btn}
+                                </div>
+                            ))}
+                            {[4, 5, 6, '-'].map(btn => (
+                                <div key={btn} className={`calculator-button ${btn === '-' ? 'calculator-operator' : ''}`}>
+                                    {btn}
+                                </div>
+                            ))}
+                            {[1, 2, 3, '+'].map(btn => (
+                                <div key={btn} className={`calculator-button ${btn === '+' ? 'calculator-operator' : ''}`}>
+                                    {btn}
+                                </div>
+                            ))}
+                            {[0, '.', '='].map((btn, index) => (
+                                <div key={btn} className={`calculator-button ${btn === '=' ? 'calculator-equal' : ''}`} style={{ gridColumn: index === 0 ? 'span 2' : 'span 1' }}>
+                                    {btn}
+                                </div>
+                            ))}
+                        </div>
+                        <p className="text-xs text-center text-stone-500 mt-4">v1.2.3</p>
+                    </div>
+                </div>
+            );
+        }
+        
+
+        // 9. SOS Button (Keep stable)
+        function SOSButton() {
+            const [pressing, setPressing] = useState(false);
+            const [progress, setProgress] = useState(0);
+            const [mode, setMode] = useState(null); // 'safe' or 'emergency'
+            const [showSOSModal, setShowSOSModal] = useState(false);
+            const [showFakeApp, setShowFakeApp] = useState(false);
+
+            const timerRef = useRef(null);
+            const startTimeRef = useRef(0);
+            const pressDuration = 2000; // 2 seconds
+
+            function reset() {
+                setMode(null);
+                setShowSOSModal(false);
+                setShowFakeApp(false);
+                setProgress(0);
+            }
+
+            function startPress() {
+                if (pressing) return; 
+
+                setPressing(true);
+                startTimeRef.current = Date.now();
+                
+                timerRef.current = setInterval(() => {
+                    const elapsed = Date.now() - startTimeRef.current;
+                    const prog = Math.min((elapsed / pressDuration) * 100, 100);
+                    setProgress(prog);
+
+                    if (prog >= 100) {
+                        triggerSOS();
+                    }
+                }, 16);
+            }
+
+            function endPress(e) {
+                if (!pressing) return;
+                
+                clearInterval(timerRef.current);
+                setPressing(false);
+
+                if (progress > 10 && progress < 100) {
+                    triggerSafeMode();
+                } else {
+                    setProgress(0);
+                }
+            }
+            
+            function triggerSafeMode() {
+                setMode('safe');
+                setShowSOSModal(true);
+                if (navigator.vibrate) navigator.vibrate(50);
+            }
+
+            function triggerSOS() {
+                clearInterval(timerRef.current);
+                setMode('emergency');
+                setShowSOSModal(true);
+                
+                setShowFakeApp(true);
+                if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 500]);
+            }
+            
+            function getLocationLink() {
+                const holder = document.getElementById('location-link-holder');
+                return holder ? holder.getAttribute('data-link') : "无法获取实时位置";
+            }
+
+            if (showSOSModal) {
+                const locationLink = getLocationLink();
+                
+                if (mode === 'safe') {
+                    const smsBody = "米米有点小紧张，但没事，就想告诉你一声。💖";
+                    return (
+                        <div className="fixed inset-0 z-50 bg-indigo-500/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 transition-opacity duration-300">
+                            <div className="bg-white w-full max-w-sm rounded-3xl p-8 shadow-2xl border-4 border-indigo-300 text-center">
+                                <h2 className="text-3xl font-extrabold text-indigo-700 mb-2">一键安心</h2>
+                                <p className="text-stone-600 mb-6 font-medium">轻触已触发安心模式，向茸茸发送平安短信。</p>
+                                <a 
+                                    href={`sms:${EMERGENCY_CONTACTS[0].phone}?body=${encodeURIComponent(smsBody)}`}
+                                    className="block w-full bg-indigo-500 text-white py-4 rounded-xl font-bold text-xl shadow-lg active:scale-95 transition-transform hover:bg-indigo-600"
+                                    onClick={() => setTimeout(reset, 500)}
+                                >
+                                    发送平安短信给茸茸
+                                </a>
+                                <button onClick={reset} className="mt-4 text-stone-500 text-base underline hover:text-stone-700 transition-colors">取消</button>
+                            </div>
+                        </div>
+                    );
+                }
+
+                if (mode === 'emergency') {
+                    const smsBody = `【SOS紧急协议】救命！我现在在这个位置：${locationLink}。请立刻联系我！`;
+
+                    return (
+                        <div className="fixed inset-0 z-50 bg-red-700/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 transition-opacity duration-300">
+                            <div className="bg-white w-full max-w-sm rounded-3xl p-8 shadow-2xl border-4 border-red-500 text-center scale-105 animate-pulse-once">
+                                <div className="w-24 h-24 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6 sos-pulse">
+                                    <ShieldAlert size={50} className="text-red-500" />
+                                </div>
+                                <h2 className="text-3xl font-extrabold text-red-800 mb-2">🚨 SOS 紧急协议 🚨</h2>
+                                <p className="text-stone-600 mb-6 font-medium">长按已触发，请选择求助方式。</p>
+                                
+                                <div className="space-y-4">
+                                    {EMERGENCY_CONTACTS.map(contact => (
+                                        <div key={contact.phone} className="flex flex-col space-y-2">
+                                            <p className="text-xs font-semibold text-stone-500">{contact.name}</p>
+                                            <a 
+                                                href={`tel:${contact.phone}`}
+                                                className="block w-full bg-red-500 text-white py-3 rounded-xl font-bold text-lg shadow-lg active:scale-95 transition-transform flex items-center justify-center gap-3 hover:bg-red-600"
+                                                onClick={() => {
+                                                    setShowFakeApp(true);
+                                                    setTimeout(() => { 
+                                                        window.location.href = `sms:${contact.phone}?body=${encodeURIComponent(smsBody)}`;
+                                                    }, 500); 
+                                                }}
+                                            >
+                                                <Phone size={22} /> 呼叫 {contact.name}
+                                            </a>
+                                            
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <button 
+                                    onClick={reset}
+                                    className="mt-8 text-stone-500 text-base underline hover:text-stone-700 transition-colors"
+                                >
+                                    取消警报，我没事了
+                                </button>
+                            </div>
+                        </div>
+                    );
+                }
+            }
+            
+            if (showFakeApp) {
+                return <FakeCalculator />;
+            }
+
+
+            return (
+                <div className="bg-white p-4 rounded-3xl shadow-xl border border-stone-100 border-b-4 border-red-300">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <h3 className="font-bold text-stone-800 text-xl">一键呼救</h3>
+                            <p className="text-xs text-stone-400">轻触安心短信 / 长按2秒紧急协议</p>
+                        </div>
+                        
+                        <button 
+                            onMouseDown={startPress}
+                            onMouseUp={endPress}
+                            onMouseLeave={endPress}
+                            onTouchStart={startPress}
+                            onTouchEnd={endPress}
+                            className="relative w-16 h-16 rounded-full bg-red-100 flex items-center justify-center overflow-hidden active:scale-95 transition-transform select-none -webkit-user-select-none"
+                            style={{ WebkitUserSelect: 'none' }}
+                        >
+                            <div 
+                                className="absolute bottom-0 left-0 right-0 bg-red-300 transition-all duration-75 ease-linear"
+                                style={{ height: `${progress}%`, opacity: 0.5 }}
+                            ></div>
+                            <ShieldAlert size={28} className={`relative z-10 transition-colors ${pressing ? 'text-red-700 scale-105' : 'text-red-500'}`} />
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        // --- Main App Layout ---
+        function App() {
+            const [tapCount, setTapCount] = useState(0);
+
+            // Audio BGM Logic
+            useEffect(() => {
+                const player = document.getElementById('bgm-player');
+                const hour = new Date().getHours();
+                let src = '';
+
+                // Simple BGM selection (replace with your desired audio URLs)
+                if (hour >= 6 && hour < 12) {
+                    src = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
+                } else if (hour >= 12 && hour < 20) {
+                    src = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3';
+                } else {
+                    src = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3';
+                }
+                
+                if (player) {
+                    player.src = src;
+                    player.volume = 0.3; 
+                    player.play().catch(e => console.log('BGM auto-play blocked, user interaction needed:', e));
+                }
+            }, []);
+
+            // Corner Creature / Tap Logic
+            function handleTitleClick() {
+                const newCount = tapCount + 1;
+                setTapCount(newCount);
+
+                if (newCount === 10) {
+                    gsap.to("#corner-creature", { 
+                        opacity: 1, 
+                        y: 0, 
+                        duration: 0.5, 
+                        ease: "back.out(2)",
+                        onComplete: () => {
+                            setTimeout(() => {
+                                gsap.to("#corner-creature", { opacity: 0, y: 50, duration: 1 });
+                                setTapCount(0);
+                            }, 3000);
+                        }
+                    });
+                }
+            }
+
+
+            return (
+                <div className="min-h-screen pb-10 px-5 pt-8 max-w-md mx-auto relative no-scrollbar">
+                    {/* Corner Creature (Hidden by default) */}
+                    <div id="corner-creature" className="absolute top-8 right-20 w-12 h-12 opacity-0 z-30" style={{transform: 'translateY(50px)'}}>
+                        <TurtleIcon className="w-full h-full text-green-600 fill-green-400" />
+                    </div>
+
+                    {/* Header */}
+                    <div className="flex justify-between items-end mb-8">
+                        <div onClick={handleTitleClick} className="cursor-pointer active:scale-[1.02] transition-transform">
+                            <p className="text-stone-500 text-sm mb-1 font-medium">米米大人，清晨好</p>
+                            <h1 className="text-3xl font-extrabold text-stone-800 flex items-center gap-2">
+                                安心角落 <Heart size={20} className="text-pink-400 fill-pink-400" />
+                            </h1>
+                        </div>
+                        <div className="bg-white p-2 rounded-full border border-stone-200 shadow-lg">
+                            <MimiIcon width={24} height={24} />
+                        </div>
+                    </div>
+
+                    {/* Modules */}
+                    <WeatherCard />
+                    <Inspection />
+                    <GroceryList />
+                    <ErgonomicsManager /> 
+                    <HealthGarden /> 
+                    <MemoryJar />
+                    <SOSButton />
+
+                    {/* Footer */}
+                    <div className="mt-12 text-center text-stone-400 text-xs">
+                        From {BOYFRIEND_NAME} with Love <br/>
+                        Always by your side.
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
